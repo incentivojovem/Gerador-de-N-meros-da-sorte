@@ -1,0 +1,182 @@
+{
+  "entities": {
+    "GeneratedGameDoc": {
+      "title": "GeneratedGameDoc",
+      "description": "Combinação gerada no simulador salva individualmente por categoria para análise comparativa contra concursos atuais e passados.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID do usuário autenticado proprietário do registro.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "loteria": {
+          "type": "string",
+          "description": "Modalidade da loteria.",
+          "enum": ["lotofacil", "quina", "megasena"],
+          "maxLength": 20
+        },
+        "dezenas": {
+          "type": "array",
+          "description": "Lista ordenada de dezenas geradas (5 a 20 números, incluindo apostas com dezenas extras)."
+        },
+        "estrategia": {
+          "type": "string",
+          "description": "Estratégia ou matriz combinatória aplicada.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "origem": {
+          "type": "string",
+          "description": "Aba de origem da geração.",
+          "enum": ["gerador", "fechamento", "manual"],
+          "maxLength": 20
+        },
+        "soma": {
+          "type": "integer",
+          "description": "Soma das dezenas do bilhete."
+        },
+        "impares": {
+          "type": "integer",
+          "description": "Quantidade de dezenas ímpares."
+        },
+        "pares": {
+          "type": "integer",
+          "description": "Quantidade de dezenas pares."
+        },
+        "criteriosAprovados": {
+          "type": "integer",
+          "description": "Total de filtros atendidos no Checklist de Ouro."
+        },
+        "totalCriterios": {
+          "type": "integer",
+          "description": "Quantidade total de critérios avaliados."
+        },
+        "criadoEm": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp ISO de criação exibido na interface.",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp obrigatório validado por request.time."
+        }
+      },
+      "required": [
+        "userId",
+        "loteria",
+        "dezenas",
+        "estrategia",
+        "origem",
+        "soma",
+        "impares",
+        "pares",
+        "criteriosAprovados",
+        "totalCriterios",
+        "criadoEm",
+        "createdAt"
+      ]
+    },
+    "RealBetDoc": {
+      "title": "RealBetDoc",
+      "description": "Aposta real ou simulada comparada com o resultado oficial de um concurso para cálculo de acertos, erros e probabilidade adaptativa.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID do usuário autenticado proprietário do registro.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "loteria": {
+          "type": "string",
+          "description": "Modalidade da loteria.",
+          "enum": ["lotofacil", "quina", "megasena"],
+          "maxLength": 20
+        },
+        "concurso": {
+          "type": "integer",
+          "description": "Número do concurso conferido."
+        },
+        "dataAposta": {
+          "type": "string",
+          "description": "Data/hora da aposta ou conferência.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "jogadas": {
+          "type": "array",
+          "description": "Dezenas jogadas pelo usuário (5 a 20 pedras)."
+        },
+        "sorteadas": {
+          "type": "array",
+          "description": "Dezenas oficiais sorteadas no concurso (5 a 15 pedras)."
+        },
+        "acertos": {
+          "type": "integer",
+          "description": "Quantidade de acertos calculada."
+        },
+        "premio": {
+          "type": "number",
+          "description": "Valor do prêmio obtido em reais."
+        },
+        "origem": {
+          "type": "string",
+          "description": "Origem do registro comparativo.",
+          "enum": ["simulador_real", "gerador_comparado", "manual"],
+          "maxLength": 30
+        },
+        "observacao": {
+          "type": "string",
+          "description": "Nota opcional do apostador.",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp obrigatório validado por request.time."
+        }
+      },
+      "required": [
+        "userId",
+        "loteria",
+        "concurso",
+        "dataAposta",
+        "jogadas",
+        "sorteadas",
+        "acertos",
+        "premio",
+        "origem",
+        "observacao",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/jogos_lotofacil/{gameId}": {
+      "schema": { "$ref": "#/entities/GeneratedGameDoc" },
+      "description": "Jogos separados gerados na categoria Lotofácil."
+    },
+    "/jogos_quina/{gameId}": {
+      "schema": { "$ref": "#/entities/GeneratedGameDoc" },
+      "description": "Jogos separados gerados na categoria Quina."
+    },
+    "/jogos_megasena/{gameId}": {
+      "schema": { "$ref": "#/entities/GeneratedGameDoc" },
+      "description": "Jogos separados gerados na categoria Mega-Sena."
+    },
+    "/generatedGames/{gameId}": {
+      "schema": { "$ref": "#/entities/GeneratedGameDoc" },
+      "description": "Coleção legada de jogos gerados mantida para compatibilidade."
+    },
+    "/realBets/{betId}": {
+      "schema": { "$ref": "#/entities/RealBetDoc" },
+      "description": "Histórico de apostas jogadas e resultados oficiais para análise de acertos, erros e calibração de pesos."
+    }
+  }
+}

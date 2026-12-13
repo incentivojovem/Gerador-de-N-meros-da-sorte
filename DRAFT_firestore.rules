@@ -1,0 +1,266 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidLoteria(val) {
+      return val is string && val.size() <= 20 && val in ['lotofacil', 'quina', 'megasena'];
+    }
+
+    function isValidGeneratedGame(data) {
+      return data.keys().hasAll([
+          'userId',
+          'loteria',
+          'dezenas',
+          'estrategia',
+          'origem',
+          'soma',
+          'impares',
+          'pares',
+          'criteriosAprovados',
+          'totalCriterios',
+          'criadoEm',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'loteria',
+          'dezenas',
+          'estrategia',
+          'origem',
+          'soma',
+          'impares',
+          'pares',
+          'criteriosAprovados',
+          'totalCriterios',
+          'criadoEm',
+          'createdAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && isValidLoteria(data.loteria)
+        && data.dezenas is list
+        && data.dezenas.size() >= 5
+        && data.dezenas.size() <= 20
+        && data.dezenas[0] is int
+        && data.estrategia is string
+        && data.estrategia.size() > 0
+        && data.estrategia.size() <= 100
+        && data.origem is string
+        && data.origem.size() <= 20
+        && data.origem in ['gerador', 'fechamento', 'manual']
+        && data.soma is int
+        && data.soma >= 15
+        && data.soma <= 1500
+        && data.impares is int
+        && data.impares >= 0
+        && data.impares <= 20
+        && data.pares is int
+        && data.pares >= 0
+        && data.pares <= 20
+        && data.criteriosAprovados is int
+        && data.criteriosAprovados >= 0
+        && data.criteriosAprovados <= 10
+        && data.totalCriterios is int
+        && data.totalCriterios >= 1
+        && data.totalCriterios <= 10
+        && data.criadoEm is string
+        && data.criadoEm.size() > 0
+        && data.criadoEm.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRealBet(data) {
+      return data.keys().hasAll([
+          'userId',
+          'loteria',
+          'concurso',
+          'dataAposta',
+          'jogadas',
+          'sorteadas',
+          'acertos',
+          'premio',
+          'origem',
+          'observacao',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'loteria',
+          'concurso',
+          'dataAposta',
+          'jogadas',
+          'sorteadas',
+          'acertos',
+          'premio',
+          'origem',
+          'observacao',
+          'createdAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && isValidLoteria(data.loteria)
+        && data.concurso is int
+        && data.concurso >= 1
+        && data.concurso <= 1000000
+        && data.dataAposta is string
+        && data.dataAposta.size() > 0
+        && data.dataAposta.size() <= 40
+        && data.jogadas is list
+        && data.jogadas.size() >= 5
+        && data.jogadas.size() <= 20
+        && data.jogadas[0] is int
+        && data.sorteadas is list
+        && data.sorteadas.size() >= 5
+        && data.sorteadas.size() <= 15
+        && data.sorteadas[0] is int
+        && data.acertos is int
+        && data.acertos >= 0
+        && data.acertos <= 15
+        && (data.premio is int || data.premio is float)
+        && data.premio >= 0
+        && data.origem is string
+        && data.origem.size() <= 30
+        && data.origem in ['simulador_real', 'gerador_comparado', 'manual']
+        && data.observacao is string
+        && data.observacao.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    match /jogos_lotofacil/{gameId} {
+      allow get: if isSignedIn() && isValidId(gameId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(gameId)
+        && isValidGeneratedGame(incoming())
+        && incoming().loteria == 'lotofacil'
+        && incoming().dezenas.size() >= 15
+        && incoming().dezenas.size() <= 20
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(gameId)
+        && isValidGeneratedGame(incoming())
+        && incoming().loteria == 'lotofacil'
+        && incoming().dezenas.size() >= 15
+        && incoming().dezenas.size() <= 20
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['estrategia']);
+      allow delete: if isVerifiedUser()
+        && isValidId(gameId)
+        && existing().userId == request.auth.uid;
+    }
+
+    match /jogos_quina/{gameId} {
+      allow get: if isSignedIn() && isValidId(gameId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(gameId)
+        && isValidGeneratedGame(incoming())
+        && incoming().loteria == 'quina'
+        && incoming().dezenas.size() >= 5
+        && incoming().dezenas.size() <= 15
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(gameId)
+        && isValidGeneratedGame(incoming())
+        && incoming().loteria == 'quina'
+        && incoming().dezenas.size() >= 5
+        && incoming().dezenas.size() <= 15
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['estrategia']);
+      allow delete: if isVerifiedUser()
+        && isValidId(gameId)
+        && existing().userId == request.auth.uid;
+    }
+
+    match /jogos_megasena/{gameId} {
+      allow get: if isSignedIn() && isValidId(gameId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(gameId)
+        && isValidGeneratedGame(incoming())
+        && incoming().loteria == 'megasena'
+        && incoming().dezenas.size() >= 6
+        && incoming().dezenas.size() <= 20
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(gameId)
+        && isValidGeneratedGame(incoming())
+        && incoming().loteria == 'megasena'
+        && incoming().dezenas.size() >= 6
+        && incoming().dezenas.size() <= 20
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['estrategia']);
+      allow delete: if isVerifiedUser()
+        && isValidId(gameId)
+        && existing().userId == request.auth.uid;
+    }
+
+    match /generatedGames/{gameId} {
+      allow get: if isSignedIn() && isValidId(gameId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(gameId)
+        && isValidGeneratedGame(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(gameId)
+        && isValidGeneratedGame(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['estrategia']);
+      allow delete: if isVerifiedUser()
+        && isValidId(gameId)
+        && existing().userId == request.auth.uid;
+    }
+
+    match /realBets/{betId} {
+      allow get: if isSignedIn() && isValidId(betId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(betId)
+        && isValidRealBet(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(betId)
+        && isValidRealBet(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['sorteadas', 'acertos', 'premio', 'observacao']);
+      allow delete: if isVerifiedUser()
+        && isValidId(betId)
+        && existing().userId == request.auth.uid;
+    }
+  }
+}
