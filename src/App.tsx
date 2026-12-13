@@ -14,6 +14,7 @@ import {
   Database,
   RefreshCw,
   PenLine,
+  Trophy,
 } from 'lucide-react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
@@ -37,6 +38,7 @@ import {
   AdaptiveProfileSummary,
   analyzeRealBets,
   computeGlobalSystemBenchmark,
+  extractHistoricalHitSuggestions,
 } from './utils/hitMissEngine';
 import {
   HistoricalDatabase,
@@ -63,12 +65,14 @@ import { PlanilhaConferidorView } from './components/PlanilhaConferidorView';
 import { MeusJogosView } from './components/MeusJogosView';
 import { AnaliseAcertosView } from './components/AnaliseAcertosView';
 import { ManualBuilderView } from './components/ManualBuilderView';
+import { SugestoesHistoricasPanel } from './components/SugestoesHistoricasPanel';
 
 type ActiveSection =
   | 'gerador'
   | 'manual'
   | 'fechamentos'
   | 'acertos'
+  | 'sugestoes'
   | 'estudo'
   | 'planilha'
   | 'salvos';
@@ -100,6 +104,12 @@ export default function App() {
     lastUpdatedAt: null,
   });
   const [refreshingHistorical, setRefreshingHistorical] = useState(false);
+  const [manualPrefill, setManualPrefill] = useState<{
+    loteria: LotteryType;
+    dezenas: number[];
+    label: string;
+    nonce: number;
+  } | null>(null);
 
   const [savedGames, setSavedGames] = useState<GeneratedGame[]>(() => {
     try {
@@ -405,6 +415,57 @@ export default function App() {
     [savedGames, historicalDb, realBets]
   );
 
+  const historicalSuggestions = useMemo(
+    () => extractHistoricalHitSuggestions(globalBenchmark),
+    [globalBenchmark]
+  );
+
+  const handleOpenSuggestionInManual = (
+    targetLoteria: LotteryType,
+    dezenas: number[],
+    label: string
+  ) => {
+    setLoteria(targetLoteria);
+    setManualPrefill({
+      loteria: targetLoteria,
+      dezenas,
+      label,
+      nonce: Date.now(),
+    });
+    setSection('manual');
+  };
+
+  const handleUseSuggestionAnchorsInGenerator = (
+    targetLoteria: LotteryType,
+    dezenas: number[]
+  ) => {
+    const anchorCount = targetLoteria === 'lotofacil' ? 6 : 2;
+    const anchors = dezenas.slice(0, Math.min(anchorCount, Math.max(1, dezenas.length - 1)));
+    const anchorSet = new Set(anchors);
+
+    if (targetLoteria === 'lotofacil') {
+      setLfFilters((prev) => ({
+        ...prev,
+        dezenasFixas: anchors,
+        dezenasExcluidas: prev.dezenasExcluidas.filter((n) => !anchorSet.has(n)),
+      }));
+    } else if (targetLoteria === 'quina') {
+      setQnFilters((prev) => ({
+        ...prev,
+        dezenasFixas: anchors,
+        dezenasExcluidas: prev.dezenasExcluidas.filter((n) => !anchorSet.has(n)),
+      }));
+    } else {
+      setMsFilters((prev) => ({
+        ...prev,
+        dezenasFixas: anchors,
+        dezenasExcluidas: prev.dezenasExcluidas.filter((n) => !anchorSet.has(n)),
+      }));
+    }
+    setLoteria(targetLoteria);
+    setSection('gerador');
+  };
+
   const activeCategoryBench = globalBenchmark[loteria];
 
   const navItems: { id: ActiveSection; label: string; icon: React.ReactNode; count?: number }[] = [
@@ -435,6 +496,12 @@ export default function App() {
       count: realBets.filter((b) => b.loteria === loteria).length,
     },
     {
+      id: 'sugestoes',
+      label: 'Sugestões Históricas',
+      icon: <Trophy className="h-4 w-4" />,
+      count: historicalSuggestions.totalSugestoesHistoricas,
+    },
+    {
       id: 'estudo',
       label: 'Estudo Estatístico',
       icon: <BarChart3 className="h-4 w-4" />,
@@ -457,6 +524,7 @@ export default function App() {
     manual: 'Gerador Manual de Apostas',
     fechamentos: 'Fechamentos e Bolão',
     acertos: 'Análise de Acertos, Erros e Probabilidade',
+    sugestoes: 'Sugestões Históricas (Quadra, Quina, Sena e Lotofácil)',
     estudo: 'Estudo Estatístico (Dez/2026)',
     planilha: 'Planilha e Conferidor',
     salvos: 'Meus Jogos Salvos',
@@ -911,6 +979,7 @@ export default function App() {
               onSaveGames={handleSaveGames}
               onRemoveGame={handleRemoveGame}
               isCloudConnected={Boolean(user)}
+              prefillGame={manualPrefill}
             />
           )}
 
@@ -938,6 +1007,15 @@ export default function App() {
               onRestoreDefaultBets={handleRestoreDefaultBets}
               onApplyProfileToGenerator={handleApplyProfileToGenerator}
               isCloudConnected={Boolean(user)}
+            />
+          )}
+
+          {section === 'sugestoes' && (
+            <SugestoesHistoricasPanel
+              suggestions={historicalSuggestions}
+              activeLoteria={loteria}
+              onOpenInManual={handleOpenSuggestionInManual}
+              onUseAnchorsInGenerator={handleUseSuggestionAnchorsInGenerator}
             />
           )}
 

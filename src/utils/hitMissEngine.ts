@@ -1029,3 +1029,312 @@ export function computeGlobalSystemBenchmark(
     taxaAcertoMediaGeralPct,
   };
 }
+
+export type HistoricalSuggestionTierId = 'quadra' | 'quina' | 'sena' | 'lotofacil';
+
+export interface HistoricalHitSuggestionItem {
+  game: GeneratedGame;
+  loteria: LotteryType;
+  tierId: HistoricalSuggestionTierId;
+  tierLabel: string;
+  quantidadeAcertosNaFaixa: number;
+  melhorAcerto: number;
+  melhorConcurso: number;
+  ultimoConcurso: { concurso: number; acertos: number; premiado: boolean } | null;
+  totalPremiosHistoricos: number;
+  taxaPremiacaoPct: number;
+  mediaAcertos: number;
+  faixasResumo: string;
+  destaqueUltimoConcurso: boolean;
+  destaqueMelhorMarca: boolean;
+}
+
+export interface HistoricalSuggestionGroup {
+  id: HistoricalSuggestionTierId;
+  titulo: string;
+  subtitulo: string;
+  totalConfirmados: number;
+  totalJogosAvaliados: number;
+  itens: HistoricalHitSuggestionItem[];
+  proximosCandidatos: HistoricalHitSuggestionItem[];
+}
+
+export interface HistoricalHitSuggestionsResult {
+  quadra: HistoricalSuggestionGroup;
+  quina: HistoricalSuggestionGroup;
+  sena: HistoricalSuggestionGroup;
+  lotofacil: HistoricalSuggestionGroup;
+  totalSugestoesHistoricas: number;
+  grupos: HistoricalSuggestionGroup[];
+}
+
+function formatFaixasResumo(loteria: LotteryType, faixas: Record<number, number>): string {
+  const { faixas: tiers, labels } = getLotteryParams(loteria);
+  const parts = tiers
+    .filter((t) => (faixas[t] ?? 0) > 0)
+    .map((t) => `${(faixas[t] ?? 0).toLocaleString('pt-BR')}× ${labels[t] || `${t} pts`}`);
+  return parts.join(' · ') || 'Sem faixa premiada';
+}
+
+function getTierLabel(loteria: LotteryType, melhorAcerto: number, targetHits?: number): string {
+  if (loteria === 'lotofacil') {
+    return melhorAcerto >= 11 ? `${melhorAcerto} pts (Lotofácil)` : `${melhorAcerto} pts`;
+  }
+  const hits = targetHits ?? melhorAcerto;
+  if (hits === 6) return 'Sena (6 acertos)';
+  if (hits === 5) return 'Quina (5 acertos)';
+  if (hits === 4) return 'Quadra (4 acertos)';
+  if (hits === 3) return 'Terno (3 acertos)';
+  if (hits === 2) return 'Duque (2 acertos)';
+  return `${hits} acertos`;
+}
+
+export function extractHistoricalHitSuggestions(
+  globalBenchmark: GlobalSystemBenchmark,
+  limitPerGroup = 10
+): HistoricalHitSuggestionsResult {
+  const mqPool = [...globalBenchmark.megasena.porJogo, ...globalBenchmark.quina.porJogo];
+  const lfPool = [...globalBenchmark.lotofacil.porJogo];
+  const msPool = [...globalBenchmark.megasena.porJogo];
+
+  // 1. Quadra (4 acertos em Mega-Sena ou Quina)
+  const quadraConfirmedRaw = mqPool
+    .filter(
+      (item) =>
+        (item.faixas[4] ?? 0) > 0 ||
+        item.melhorAcerto === 4 ||
+        (item.ultimoConcurso?.acertos ?? 0) === 4
+    )
+    .sort(
+      (a, b) =>
+        (b.faixas[4] ?? 0) - (a.faixas[4] ?? 0) ||
+        ((b.ultimoConcurso?.acertos ?? 0) === 4 ? 1 : 0) -
+          ((a.ultimoConcurso?.acertos ?? 0) === 4 ? 1 : 0) ||
+        (b.ultimoConcurso?.acertos ?? 0) - (a.ultimoConcurso?.acertos ?? 0) ||
+        b.melhorAcerto - a.melhorAcerto ||
+        b.totalPremiosHistoricos - a.totalPremiosHistoricos ||
+        b.mediaAcertos - a.mediaAcertos
+    );
+
+  const quadraFallbackRaw =
+    quadraConfirmedRaw.length === 0
+      ? [...mqPool]
+          .filter((item) => item.melhorAcerto > 0 || (item.ultimoConcurso?.acertos ?? 0) > 0)
+          .sort(
+            (a, b) =>
+              b.melhorAcerto - a.melhorAcerto ||
+              (b.ultimoConcurso?.acertos ?? 0) - (a.ultimoConcurso?.acertos ?? 0) ||
+              b.totalPremiosHistoricos - a.totalPremiosHistoricos ||
+              b.mediaAcertos - a.mediaAcertos
+          )
+      : [];
+
+  // 2. Quina (5 acertos em Mega-Sena ou Quina)
+  const quinaConfirmedRaw = mqPool
+    .filter(
+      (item) =>
+        (item.faixas[5] ?? 0) > 0 ||
+        item.melhorAcerto === 5 ||
+        (item.ultimoConcurso?.acertos ?? 0) === 5
+    )
+    .sort(
+      (a, b) =>
+        (b.faixas[5] ?? 0) - (a.faixas[5] ?? 0) ||
+        ((b.ultimoConcurso?.acertos ?? 0) === 5 ? 1 : 0) -
+          ((a.ultimoConcurso?.acertos ?? 0) === 5 ? 1 : 0) ||
+        (b.ultimoConcurso?.acertos ?? 0) - (a.ultimoConcurso?.acertos ?? 0) ||
+        b.melhorAcerto - a.melhorAcerto ||
+        b.totalPremiosHistoricos - a.totalPremiosHistoricos ||
+        b.mediaAcertos - a.mediaAcertos
+    );
+
+  const quinaFallbackRaw =
+    quinaConfirmedRaw.length === 0
+      ? [...mqPool]
+          .filter((item) => item.melhorAcerto > 0 || (item.ultimoConcurso?.acertos ?? 0) > 0)
+          .sort(
+            (a, b) =>
+              b.melhorAcerto - a.melhorAcerto ||
+              (b.ultimoConcurso?.acertos ?? 0) - (a.ultimoConcurso?.acertos ?? 0) ||
+              b.totalPremiosHistoricos - a.totalPremiosHistoricos ||
+              b.mediaAcertos - a.mediaAcertos
+          )
+      : [];
+
+  // 3. Sena (6 acertos na Mega-Sena)
+  const senaConfirmedRaw = msPool
+    .filter(
+      (item) =>
+        (item.faixas[6] ?? 0) > 0 ||
+        item.melhorAcerto >= 6 ||
+        (item.ultimoConcurso?.acertos ?? 0) >= 6
+    )
+    .sort(
+      (a, b) =>
+        (b.faixas[6] ?? 0) - (a.faixas[6] ?? 0) ||
+        ((b.ultimoConcurso?.acertos ?? 0) >= 6 ? 1 : 0) -
+          ((a.ultimoConcurso?.acertos ?? 0) >= 6 ? 1 : 0) ||
+        (b.ultimoConcurso?.acertos ?? 0) - (a.ultimoConcurso?.acertos ?? 0) ||
+        b.totalPremiosHistoricos - a.totalPremiosHistoricos ||
+        b.mediaAcertos - a.mediaAcertos
+    );
+
+  const senaFallbackRaw =
+    senaConfirmedRaw.length === 0
+      ? [...msPool]
+          .filter((item) => item.melhorAcerto > 0 || (item.ultimoConcurso?.acertos ?? 0) > 0)
+          .sort(
+            (a, b) =>
+              b.melhorAcerto - a.melhorAcerto ||
+              (b.ultimoConcurso?.acertos ?? 0) - (a.ultimoConcurso?.acertos ?? 0) ||
+              b.totalPremiosHistoricos - a.totalPremiosHistoricos ||
+              b.mediaAcertos - a.mediaAcertos
+          )
+      : [];
+
+  // 4. Lotofácil (11 a 15 acertos, priorizando Melhor Marca + faixas altas + Último Conc.)
+  const lfConfirmedRaw = lfPool
+    .filter(
+      (item) =>
+        item.melhorAcerto >= 11 ||
+        item.totalPremiosHistoricos > 0 ||
+        (item.ultimoConcurso?.acertos ?? 0) >= 11
+    )
+    .sort(
+      (a, b) =>
+        b.melhorAcerto - a.melhorAcerto ||
+        (b.faixas[15] ?? 0) - (a.faixas[15] ?? 0) ||
+        (b.faixas[14] ?? 0) - (a.faixas[14] ?? 0) ||
+        (b.faixas[13] ?? 0) - (a.faixas[13] ?? 0) ||
+        (b.faixas[12] ?? 0) - (a.faixas[12] ?? 0) ||
+        (b.ultimoConcurso?.acertos ?? 0) - (a.ultimoConcurso?.acertos ?? 0) ||
+        b.totalPremiosHistoricos - a.totalPremiosHistoricos ||
+        b.mediaAcertos - a.mediaAcertos
+    );
+
+  const lfFallbackRaw =
+    lfConfirmedRaw.length === 0
+      ? [...lfPool].sort(
+          (a, b) =>
+            b.melhorAcerto - a.melhorAcerto ||
+            (b.ultimoConcurso?.acertos ?? 0) - (a.ultimoConcurso?.acertos ?? 0) ||
+            b.mediaAcertos - a.mediaAcertos
+        )
+      : [];
+
+  const mapItem = (
+    item: GameHistoricalPerformance,
+    tierId: HistoricalSuggestionTierId,
+    targetHits: number | undefined,
+    maxBestMark: number,
+    confirmed: boolean
+  ): HistoricalHitSuggestionItem => {
+    const qtdNaFaixa =
+      tierId === 'lotofacil'
+        ? item.totalPremiosHistoricos
+        : (targetHits ? item.faixas[targetHits] ?? 0 : 0) ||
+          (confirmed && targetHits && item.melhorAcerto >= targetHits ? 1 : 0);
+
+    const destaqueUltimo =
+      tierId === 'lotofacil'
+        ? (item.ultimoConcurso?.acertos ?? 0) >= 11
+        : targetHits !== undefined && (item.ultimoConcurso?.acertos ?? 0) >= targetHits;
+
+    return {
+      game: item.game,
+      loteria: item.game.loteria,
+      tierId,
+      tierLabel: confirmed
+        ? getTierLabel(item.game.loteria, item.melhorAcerto, targetHits)
+        : `Melhor marca: ${getTierLabel(item.game.loteria, item.melhorAcerto)}`,
+      quantidadeAcertosNaFaixa: qtdNaFaixa,
+      melhorAcerto: item.melhorAcerto,
+      melhorConcurso: item.melhorConcurso,
+      ultimoConcurso: item.ultimoConcurso,
+      totalPremiosHistoricos: item.totalPremiosHistoricos,
+      taxaPremiacaoPct: item.taxaPremiacaoPct,
+      mediaAcertos: item.mediaAcertos,
+      faixasResumo: formatFaixasResumo(item.game.loteria, item.faixas),
+      destaqueUltimoConcurso: destaqueUltimo,
+      destaqueMelhorMarca: maxBestMark > 0 && item.melhorAcerto === maxBestMark,
+    };
+  };
+
+  const maxQuadraBest = Math.max(0, ...mqPool.map((i) => i.melhorAcerto));
+  const maxQuinaBest = Math.max(0, ...mqPool.map((i) => i.melhorAcerto));
+  const maxSenaBest = Math.max(0, ...msPool.map((i) => i.melhorAcerto));
+  const maxLfBest = Math.max(0, ...lfPool.map((i) => i.melhorAcerto));
+
+  const quadra: HistoricalSuggestionGroup = {
+    id: 'quadra',
+    titulo: 'Quadra (4 acertos)',
+    subtitulo: 'Jogos da Mega-Sena e Quina com mais quadras em Melhor Marca e Último Conc.',
+    totalConfirmados: quadraConfirmedRaw.length,
+    totalJogosAvaliados: mqPool.length,
+    itens: quadraConfirmedRaw
+      .slice(0, limitPerGroup)
+      .map((i) => mapItem(i, 'quadra', 4, maxQuadraBest, true)),
+    proximosCandidatos: quadraFallbackRaw
+      .slice(0, 4)
+      .map((i) => mapItem(i, 'quadra', undefined, maxQuadraBest, false)),
+  };
+
+  const quina: HistoricalSuggestionGroup = {
+    id: 'quina',
+    titulo: 'Quina (5 acertos)',
+    subtitulo: 'Jogos da Mega-Sena e Quina que alcançaram 5 acertos no histórico ou último conc.',
+    totalConfirmados: quinaConfirmedRaw.length,
+    totalJogosAvaliados: mqPool.length,
+    itens: quinaConfirmedRaw
+      .slice(0, limitPerGroup)
+      .map((i) => mapItem(i, 'quina', 5, maxQuinaBest, true)),
+    proximosCandidatos: quinaFallbackRaw
+      .slice(0, 4)
+      .map((i) => mapItem(i, 'quina', undefined, maxQuinaBest, false)),
+  };
+
+  const sena: HistoricalSuggestionGroup = {
+    id: 'sena',
+    titulo: 'Sena (6 acertos)',
+    subtitulo: 'Jogos da Mega-Sena que cravaram os 6 números em Melhor Marca ou Último Conc.',
+    totalConfirmados: senaConfirmedRaw.length,
+    totalJogosAvaliados: msPool.length,
+    itens: senaConfirmedRaw
+      .slice(0, limitPerGroup)
+      .map((i) => mapItem(i, 'sena', 6, maxSenaBest, true)),
+    proximosCandidatos: senaFallbackRaw
+      .slice(0, 4)
+      .map((i) => mapItem(i, 'sena', undefined, maxSenaBest, false)),
+  };
+
+  const lotofacil: HistoricalSuggestionGroup = {
+    id: 'lotofacil',
+    titulo: 'Lotofácil (11 a 15 pts)',
+    subtitulo: 'Jogos da Lotofácil ranqueados por maior Melhor Marca (15→11 pts) e Último Conc.',
+    totalConfirmados: lfConfirmedRaw.length,
+    totalJogosAvaliados: lfPool.length,
+    itens: lfConfirmedRaw
+      .slice(0, limitPerGroup)
+      .map((i) => mapItem(i, 'lotofacil', undefined, maxLfBest, true)),
+    proximosCandidatos: lfFallbackRaw
+      .slice(0, 4)
+      .map((i) => mapItem(i, 'lotofacil', undefined, maxLfBest, false)),
+  };
+
+  const grupos = [quadra, quina, sena, lotofacil];
+  const totalSugestoesHistoricas =
+    quadra.totalConfirmados +
+    quina.totalConfirmados +
+    sena.totalConfirmados +
+    lotofacil.totalConfirmados;
+
+  return {
+    quadra,
+    quina,
+    sena,
+    lotofacil,
+    totalSugestoesHistoricas,
+    grupos,
+  };
+}
+

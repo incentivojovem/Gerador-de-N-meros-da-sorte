@@ -43,6 +43,12 @@ interface ManualBuilderViewProps {
   onSaveGames: (games: GeneratedGame[], origem?: GameOrigin) => void;
   onRemoveGame: (id: string) => void;
   isCloudConnected: boolean;
+  prefillGame?: {
+    loteria: LotteryType;
+    dezenas: number[];
+    label: string;
+    nonce: number;
+  } | null;
 }
 
 export const ManualBuilderView: React.FC<ManualBuilderViewProps> = ({
@@ -56,6 +62,7 @@ export const ManualBuilderView: React.FC<ManualBuilderViewProps> = ({
   onSaveGames,
   onRemoveGame,
   isCloudConnected,
+  prefillGame,
 }) => {
   const isLf = loteria === 'lotofacil';
   const isQn = loteria === 'quina';
@@ -75,6 +82,8 @@ export const ManualBuilderView: React.FC<ManualBuilderViewProps> = ({
   } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  const lastAppliedNonceRef = React.useRef<number | null>(null);
+
   useEffect(() => {
     setTargetCount(getLotteryExtraBounds(loteria).minDezenas);
     setSelected([]);
@@ -82,6 +91,27 @@ export const ManualBuilderView: React.FC<ManualBuilderViewProps> = ({
     setBatchInput('');
     setFeedback(null);
   }, [loteria]);
+
+  useEffect(() => {
+    if (!prefillGame || prefillGame.loteria !== loteria) return;
+    if (lastAppliedNonceRef.current === prefillGame.nonce) return;
+    lastAppliedNonceRef.current = prefillGame.nonce;
+    const bounds = getLotteryExtraBounds(loteria);
+    const cleaned = Array.from(new Set(prefillGame.dezenas))
+      .filter((n) => n >= 1 && n <= bounds.universo)
+      .sort((a, b) => a - b)
+      .slice(0, bounds.maxDezenas);
+    const nextCount = Math.max(bounds.minDezenas, Math.min(bounds.maxDezenas, cleaned.length));
+    setEntryMode('volante');
+    setTargetCount(nextCount);
+    setSelected(cleaned);
+    setLabelInput(prefillGame.label);
+    setQuickInput(cleaned.map(pad2).join(' '));
+    setFeedback({
+      type: 'success',
+      text: `Sugestão histórica carregada no volante (${cleaned.length} dezenas). Ajuste se desejar ou salve/copie diretamente.`,
+    });
+  }, [prefillGame, loteria]);
 
   const concursoAnterior = isLf
     ? lfFilters.concursoAnterior
